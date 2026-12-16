@@ -279,12 +279,14 @@ View LatestTake(Take take, media::MediaPlayer player, bool busy) {
   auto saving = UseState(false);
   auto notice = UseState(std::string{});
   auto scrub = UseState(std::optional<float>{});
-  const auto state = player.Snapshot();
+  auto progress = UseState(media::MediaPlaybackProgress{});
+  const auto state = player.Status();
+  player.OnProgress([progress](const media::MediaPlaybackProgress& value) { progress = value; });
   player.OnError([notice](const media::MediaError& error) { notice = error.message; });
   const auto duration = static_cast<double>(take.duration.ticks) / take.duration.timescale;
-  const auto position = scrub->value_or(static_cast<float>(state.progress.position.count()));
+  const auto position = scrub->value_or(static_cast<float>(progress->position.count()));
   const auto play = state.play_when_ready;
-  const auto loading = state.status == media::MediaPlayerStatus::Loading;
+  const auto loading = state.phase == media::MediaPlaybackPhase::Preparing;
   const auto can_seek = state.seekability == media::MediaSeekability::Seekable;
   const bool exporting = saving;
   const std::string& notice_text = notice;
@@ -315,9 +317,9 @@ View LatestTake(Take take, media::MediaPlayer player, bool busy) {
         if (play) {
           player.Pause();
         } else {
-          const auto status = player.Snapshot().status;
-          if (status == media::MediaPlayerStatus::Empty || status == media::MediaPlayerStatus::Failed) {
-            player.Load(media::MediaSource(take.file));
+          const auto phase = player.Status().phase;
+          if (phase == media::MediaPlaybackPhase::Empty || phase == media::MediaPlaybackPhase::Failed) {
+            player.Prepare(media::MediaSource(take.file));
           }
           if (!player.Play()) notice = "Playback is unavailable.";
         }
@@ -388,7 +390,7 @@ View VoiceStudio() {
           if (result.Succeeded()) {
             const auto& summary = result.Value();
             latest = Take{file, selected, summary.format, summary.duration};
-            player.Load(media::MediaSource(file));
+            player.Prepare(media::MediaSource(file));
           } else {
             error = result.Error().message;
           }
