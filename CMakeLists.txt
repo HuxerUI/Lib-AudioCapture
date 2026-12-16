@@ -11,9 +11,6 @@ endif ()
 project(lib_audio_capture VERSION 0.1.0 LANGUAGES NONE)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/HuxerUIProject.cmake")
-if (HUXERUI_PROJECT_PLAN_ONLY)
-    return()
-endif ()
 
 set(LIBRARY_SOURCE_FILES
         src/audio_capture.cpp
@@ -38,13 +35,17 @@ endif ()
 huxerui_add_library(huxerui_audiocapture
         SOURCES
             ${LIBRARY_SOURCE_FILES} ${audio_capture_backend}
-        RESOURCES
-            resources
-        RESOURCE_NAMESPACE
-            huxerui_audiocapture
+        PUBLIC_INCLUDES
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+            "$<INSTALL_INTERFACE:include>"
 )
 
 add_library(HuxerUI::AudioCapture ALIAS huxerui_audiocapture)
+
+huxerui_add_resources(huxerui_audiocapture
+        ROOT resources
+        NAMESPACE huxerui_audiocapture
+)
 
 if (TARGET HuxerUI::Media)
     huxerui_use_library(huxerui_audiocapture PUBLIC TARGET HuxerUI::Media)
@@ -65,10 +66,6 @@ if (HUXERUI_LIBRARY_GRAPH_ONLY)
     return()
 endif ()
 
-target_include_directories(huxerui_audiocapture PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-        "$<INSTALL_INTERFACE:include>"
-)
 target_include_directories(huxerui_audiocapture PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 if (audio_capture_backend)
