@@ -202,10 +202,11 @@ View LevelGraph(const Meter& meter, bool wide) {
     for (std::size_t index = 0; index < meter.history.size(); ++index) {
       const auto level = meter.history[(meter.next + index) % meter.history.size()];
       const auto bar_height = std::max(2.0F, level * height);
-      const auto opacity = 0.3F + 0.7F * static_cast<float>(index + 1) / meter.history.size();
+      const auto age = static_cast<float>(meter.history.size() - 1 - index) / (meter.history.size() - 1);
+      const Color color{accent.red, std::lerp(accent.green, 0.54F, age),
+                        std::lerp(accent.blue, 1.0F, age), level > 0.0F ? 1.0F : 0.4F};
       paint.DrawRect({inset + step * index, (size.height - bar_height) / 2.0F,
-                      step * 0.64F, bar_height},
-                     Color::Rgb(107, 234, 204, opacity), CornerRadii{2.0F});
+                      step * 0.7F, bar_height}, color, CornerRadii{3.0F});
     }
   }).With(Frame{.height = wide ? 168.0F : 124.0F}, Background{background}, CornerRadius(12.0F));
 }
@@ -247,33 +248,33 @@ View InputMonitor(audio::AudioCaptureSession session, bool live, bool wide, Stat
       MonoLabel(ClockLabel(elapsed), wide ? 40.0F : 32.0F, foreground),
       Spacer(),
       Column {
-        MonoLabel(rms, 14.0F, accent),
-        Label("Peak " + peak, 12.0F, secondary),
-      }.With(Spacing(4.0F)),
+        MonoLabel("RMS " + rms, 13.0F, accent),
+        MonoLabel("Peak " + peak, 13.0F, secondary),
+      }.With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::End)),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
     LevelGraph(snapshot, wide),
   }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
-View EffectPicker(State<VoicePreset> selected, bool busy) {
+View EffectPicker(State<VoicePreset> selected, bool busy, bool wide) {
   const VoicePreset current = selected;
-  const auto card = [selected, current, busy](std::size_t index) {
+  const auto card = [selected, current, busy, wide](std::size_t index) {
     const auto preset = presets[index];
     return Chip(preset.name, current == preset.preset)
         .OnChanged([selected, preset](bool) { selected = preset.preset; })
-        .With(Grow(), Enabled(!busy));
+        .With(Grow(), Frame{.min_height = wide ? 68.0F : 54.0F}, Enabled(!busy));
   };
   return Panel(Column {
     Label("Voice effects", 19.0F, foreground, FontWeight::SemiBold),
     Row { card(0), card(1) }.With(Spacing(10.0F)),
     Row { card(2), card(3) }.With(Spacing(10.0F)),
     Row { card(4), card(5) }.With(Spacing(10.0F)),
-    Label(presets[static_cast<std::size_t>(current)].description, 13.0F, secondary).With(Frame{.min_height = 36.0F}),
-  }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch)));
+    Label(presets[static_cast<std::size_t>(current)].description, 14.0F, secondary).With(Frame{.min_height = 36.0F}),
+  }.With(Spacing(wide ? 16.0F : 12.0F), CrossAlign(CrossAxisAlignment::Stretch)));
 }
 
 [[huxerui::composable]]
-View LatestTake(Take take, media::MediaPlayer player, bool busy) {
+View LatestTake(Take take, media::MediaPlayer player, bool busy, bool wide) {
   const auto tasks = UseTaskScope();
   const auto picker = UseService<FilePicker>();
   auto saving = UseState(false);
@@ -291,53 +292,61 @@ View LatestTake(Take take, media::MediaPlayer player, bool busy) {
   const bool exporting = saving;
   const std::string& notice_text = notice;
 
+  View slider = Slider(std::clamp(position, 0.0F, static_cast<float>(duration))).Range(0.0F, static_cast<float>(duration))
+      .OnChanged([scrub](float value) { scrub = value; })
+      .OnCommitted([player, scrub](float value) {
+        scrub = std::nullopt;
+        player.SeekTo(media::MediaTime{value});
+      })
+      .OnCanceled([scrub] { scrub = std::nullopt; })
+      .With(Enabled(!busy && can_seek), Semantics{.label = "Playback position"});
+  View actions = Row {
+    Button(loading ? "Loading" : play ? "Pause playback" : "Play").OnClick([player, take, notice, play] {
+      notice = std::string{};
+      if (play) {
+        player.Pause();
+      } else {
+        const auto phase = player.Status().phase;
+        if (phase == media::MediaPlaybackPhase::Empty || phase == media::MediaPlaybackPhase::Failed) {
+          player.Prepare(media::MediaSource(take.file));
+        }
+        if (!player.Play()) notice = "Playback is unavailable.";
+      }
+    }).With(Frame{.min_width = wide ? 146.0F : 0.0F}, Enabled(!busy && !loading)),
+    SecondaryAction(Button(exporting ? "Exporting" : "Export WAVE").OnClick([tasks, picker, take, saving, notice] {
+      saving = true;
+      notice = std::string{};
+      tasks.Launch([picker, file = take.file, saving, notice]() -> Task<void> {
+        const SaveFileOptions options{
+            .suggested_name = file.Name(),
+            .filter = {.name = "WAVE audio", .extensions = {"wav"}, .content_types = {"audio/wav"}},
+        };
+        const bool saved = co_await picker->SaveFileAsync(file, options);
+        saving = false;
+        notice = saved ? "WAVE exported." : "Export canceled.";
+      });
+    }).With(Enabled(picker && picker->CanSaveFiles() && !exporting))),
+  }.With(Spacing(10.0F));
+  View current_time = MonoLabel(ClockLabel(position), 12.0F);
+  View end_time = MonoLabel(ClockLabel(duration), 12.0F);
+  View transport;
+  if (wide) {
+    transport = Row { actions, current_time, std::move(slider).With(Grow()), end_time }
+        .With(Spacing(16.0F), CrossAlign(CrossAxisAlignment::Center));
+  } else {
+    transport = Column { slider, Row { current_time, Spacer(), end_time }, actions }
+        .With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch));
+  }
+  const View format = Label("WAVE / " + FormatLabel(take.format), 13.0F, secondary);
   return Panel(Column {
     Row {
       Label("Latest take", 19.0F, foreground, FontWeight::SemiBold),
-      Spacer(),
       Label(presets[static_cast<std::size_t>(take.preset)].name, 13.0F, accent, FontWeight::SemiBold),
-    }.With(CrossAlign(CrossAxisAlignment::Center)),
-    Label("WAVE / " + FormatLabel(take.format), 13.0F, secondary),
-    Slider(std::clamp(position, 0.0F, static_cast<float>(duration))).Range(0.0F, static_cast<float>(duration))
-        .OnChanged([scrub](float value) { scrub = value; })
-        .OnCommitted([player, scrub](float value) {
-          scrub = std::nullopt;
-          player.SeekTo(media::MediaTime{value});
-        })
-        .OnCanceled([scrub] { scrub = std::nullopt; })
-        .With(Enabled(!busy && can_seek), Semantics{.label = "Playback position"}),
-    Row {
-      MonoLabel(ClockLabel(position), 12.0F),
       Spacer(),
-      MonoLabel(ClockLabel(duration), 12.0F),
-    },
-    Row {
-      Button(loading ? "Loading" : play ? "Pause playback" : "Play").OnClick([player, take, notice, play] {
-        notice = std::string{};
-        if (play) {
-          player.Pause();
-        } else {
-          const auto phase = player.Status().phase;
-          if (phase == media::MediaPlaybackPhase::Empty || phase == media::MediaPlaybackPhase::Failed) {
-            player.Prepare(media::MediaSource(take.file));
-          }
-          if (!player.Play()) notice = "Playback is unavailable.";
-        }
-      }).With(Enabled(!busy && !loading)),
-      SecondaryAction(Button(exporting ? "Exporting" : "Export WAVE").OnClick([tasks, picker, take, saving, notice] {
-        saving = true;
-        notice = std::string{};
-        tasks.Launch([picker, file = take.file, saving, notice]() -> Task<void> {
-          const SaveFileOptions options{
-              .suggested_name = file.Name(),
-              .filter = {.name = "WAVE audio", .extensions = {"wav"}, .content_types = {"audio/wav"}},
-          };
-          const bool saved = co_await picker->SaveFileAsync(file, options);
-          saving = false;
-          notice = saved ? "WAVE exported." : "Export canceled.";
-        });
-      }).With(Enabled(picker->CanSaveFiles() && !exporting))),
-    }.With(Spacing(10.0F)),
+      wide ? format : View{},
+    }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
+    wide ? View{} : format,
+    transport,
     notice_text.empty() ? View{} : Label(notice_text, 13.0F, secondary),
   }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch)));
 }
@@ -419,18 +428,18 @@ View VoiceStudio() {
     };
   }, busy, ticking);
 
-  const auto status_text = authorizing ? "Microphone access" : finishing ? "Finishing" : paused ? "Paused"
+  const auto status_text = authorizing ? "Requesting" : finishing ? "Finishing" : paused ? "Paused"
       : ticking ? "Recording" : status.state == audio::SessionState::Suspended ? "Suspended"
       : wants_recording ? "Starting" : "Ready";
   const std::string& error_text = error;
+  const auto status_color = paused ? paused_color : ticking ? recording_color : accent;
   auto input = Panel(Column {
     Row {
-      Label("Microphone", 19.0F, foreground, FontWeight::SemiBold),
+      Label("Input monitor", 19.0F, foreground, FontWeight::SemiBold),
       Spacer(),
-      Label(status_text, 13.0F, paused ? paused_color : ticking ? recording_color : secondary, FontWeight::SemiBold),
+      status.format ? Label(FormatLabel(*status.format), 12.0F, secondary) : View{},
     }.With(CrossAlign(CrossAxisAlignment::Center)),
     InputMonitor(session, live, wide, elapsed),
-    status.format ? Label(FormatLabel(*status.format), 12.0F, secondary) : View{},
     Row {
       Button(can_pause ? paused ? "Resume recording" : "Pause recording" : "Record")
           .OnClick([app, tasks, player, session, authorizing, record_requested, error, can_pause] {
@@ -452,7 +461,7 @@ View VoiceStudio() {
     error_text.empty() ? View{} : Label(error_text, 13.0F, recording_color),
   }.With(Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch)));
 
-  auto effects = EffectPicker(preset, busy);
+  auto effects = EffectPicker(preset, busy, wide);
   View workspace;
   if (wide) {
     workspace = Row { std::move(input).With(Grow(1.55F)), std::move(effects).With(Grow()) }
@@ -464,9 +473,26 @@ View VoiceStudio() {
   const std::optional<Take> take = latest;
   return ScrollView(Stack {
     Column {
-      Label("Voice Studio", wide ? 36.0F : 30.0F, foreground, FontWeight::Bold),
+      Row {
+        Canvas([](PaintContext& paint, Size size) {
+          float x = 0.0F;
+          for (const float height : {10.0F, 21.0F, 32.0F, 17.0F, 10.0F}) {
+            paint.DrawRect({x, (size.height - height) / 2.0F, 4.0F, height}, accent, CornerRadii{2.0F});
+            x += 7.0F;
+          }
+        }).With(Frame{.width = 32.0F, .height = 32.0F}),
+        Label("Voice Studio", wide ? 28.0F : 22.0F, foreground, FontWeight::Bold),
+        Spacer(),
+        Row {
+          Canvas([status_color](PaintContext& paint, Size) {
+            paint.DrawCircle({4.0F, 4.0F}, 4.0F, status_color);
+          }).With(Frame{.width = 8.0F, .height = 8.0F}),
+          Label(status_text, 13.0F, status_color, FontWeight::SemiBold),
+        }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center), Padding(EdgeInsets::Symmetric(12.0F, 6.0F)),
+               Background(control), CornerRadius(16.0F)),
+      }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
       std::move(workspace),
-      take ? LatestTake(*take, player, busy).Key(take->file.Name()) : View{},
+      take ? LatestTake(*take, player, busy, wide).Key(take->file.Name()) : View{},
     }.With(Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch), Frame{.max_width = 1180.0F},
            Padding{wide ? 26.0F : 16.0F}),
   }.With(Align(HorizontalAlignment::Center, VerticalAlignment::Start)))
@@ -484,7 +510,7 @@ const Application application{
     {
         .window = {
             .title = "Voice Studio",
-            .initial_size = {1120.0F, 760.0F},
+            .initial_size = {1024.0F, 624.0F},
             .minimum_size = Size{360.0F, 520.0F},
         },
         .show_debug_overlay = false,

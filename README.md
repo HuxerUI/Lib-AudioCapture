@@ -8,6 +8,14 @@ Include `<huxerui/audiocapture.h>` and use the `huxerui::audio` namespace. The l
 `AudioFrame`, `AudioFormat`, and `MediaTimestamp` for PCM and delegates encoding and container writing
 to Lib-Media. [Public API](include/huxerui/audiocapture.h)
 
+## Showcase
+
+![Voice Studio records with the Robot effect, pauses and resumes recording, then plays the take and seeks forward.](docs/showcase/voice-studio.webp)
+
+Choose **Robot** in [Voice Studio](examples/preview) and watch the input levels as you record.
+Pause and resume the recording, then stop to play the latest take and drag the slider to seek.
+The meter shows the input signal. The saved WAVE file includes the voice effect.
+
 ## Integration
 
 Use C++20 and a HuxerUI SDK that supports the `PUBLIC` option of `huxerui_use_library`. After creating
