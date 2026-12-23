@@ -49,11 +49,6 @@ huxerui_add_resources(huxerui_audiocapture
 
 if (TARGET HuxerUI::Media)
     huxerui_use_library(huxerui_audiocapture PUBLIC TARGET HuxerUI::Media)
-elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Lib-Media/CMakeLists.txt")
-    huxerui_use_library(huxerui_audiocapture PUBLIC
-            TARGET HuxerUI::Media
-            PATH "${CMAKE_CURRENT_SOURCE_DIR}/../Lib-Media"
-    )
 else ()
     huxerui_use_library(huxerui_audiocapture PUBLIC
             TARGET HuxerUI::Media
