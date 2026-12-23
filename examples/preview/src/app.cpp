@@ -92,7 +92,7 @@ std::string LevelLabel(float level) {
 }
 
 ThemeSpec StudioColors() {
-  auto spec = FlatDarkThemeSpec();
+  auto spec = HuxerDarkThemeSpec();
   spec.colors.primary = accent;
   spec.colors.on_primary = background;
   spec.colors.primary_container = Color::Rgb(25, 60, 59);
@@ -109,12 +109,12 @@ ThemeSpec StudioColors() {
 
 ButtonStyle ActionStyle(bool primary) {
   ButtonStyle style;
-  style.background = primary ? accent : control;
+  style.normal.background = primary ? accent : control;
+  style.normal.corner_radii = CornerRadii{11.0F};
+  style.disabled.background = Color::Rgb(24, 33, 46);
+  style.disabled.foreground = Color::Rgb(107, 126, 145);
   style.label_style = {Font::System(14.0F).WithWeight(FontWeight::SemiBold), primary ? background : foreground};
-  style.disabled_background = Color::Rgb(24, 33, 46);
-  style.disabled_label = Color::Rgb(107, 126, 145);
   style.minimum_height = 48.0F;
-  style.corner_radii = CornerRadii{11.0F};
   return style;
 }
 
@@ -122,20 +122,20 @@ ThemeDefinition StudioControls() {
   ThemeDefinition theme;
   theme.Set(ActionStyle(true));
   ChipStyle chip;
-  chip.background = control;
-  chip.selected_background = Color::Rgb(25, 58, 57);
+  chip.normal.background = control;
+  chip.normal.border = Border{outline};
+  chip.normal.corner_radii = CornerRadii{11.0F};
+  chip.selected.background = Color::Rgb(25, 58, 57);
+  chip.selected.foreground = accent;
+  chip.selected.border = Border{accent};
+  chip.disabled.background = surface;
+  chip.disabled.foreground = secondary;
+  chip.disabled.border = Border{outline};
+  chip.disabled_selected.background = Color::Rgb(25, 53, 53);
+  chip.disabled_selected.foreground = accent;
+  chip.disabled_selected.border = Border{Color::Rgb(70, 144, 134)};
   chip.label_style = {Font::System(14.0F).WithWeight(FontWeight::SemiBold), foreground};
-  chip.selected_label = accent;
-  chip.border = Border{outline};
-  chip.selected_border = Border{accent};
-  chip.disabled_background = surface;
-  chip.disabled_selected_background = Color::Rgb(25, 53, 53);
-  chip.disabled_label = secondary;
-  chip.disabled_selected_label = accent;
-  chip.disabled_border = Border{outline};
-  chip.disabled_selected_border = Border{Color::Rgb(70, 144, 134)};
   chip.minimum_height = 54.0F;
-  chip.corner_radii = CornerRadii{11.0F};
   theme.Set(chip);
 
   SliderStyle slider;
@@ -321,9 +321,9 @@ View LatestTake(Take take, media::MediaPlayer player, bool busy, bool wide) {
             .suggested_name = file.Name(),
             .filter = {.name = "WAVE audio", .extensions = {"wav"}, .content_types = {"audio/wav"}},
         };
-        const bool saved = co_await picker->SaveFileAsync(file, options);
+        const auto result = co_await picker->SaveFileAsync(file, options);
         saving = false;
-        notice = saved ? "WAVE exported." : "Export canceled.";
+        notice = result.saved ? "WAVE exported." : "Export canceled.";
       });
     }).With(Enabled(picker && picker->CanSaveFiles() && !exporting))),
   }.With(Spacing(10.0F));
@@ -502,7 +502,7 @@ View VoiceStudio() {
 } // namespace
 
 View App() {
-  return FlatTheme(StudioColors(), Theme(StudioControls(), VoiceStudio()));
+  return HuxerTheme(StudioColors(), Theme(StudioControls(), VoiceStudio()));
 }
 
 const Application application{

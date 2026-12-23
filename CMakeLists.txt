@@ -58,7 +58,7 @@ else ()
     huxerui_use_library(huxerui_audiocapture PUBLIC
             TARGET HuxerUI::Media
             URL "https://github.com/HuxerUI/Lib-Media.git"
-            COMMIT "18c571724740741828c5b751dddca6a23a5f17ad"
+            COMMIT "331d4ca0931e06fbe393d073ac0443c199838a7e"
     )
 endif ()
 
