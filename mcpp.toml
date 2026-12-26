@@ -1,0 +1,74 @@
+[package]
+namespace   = "huxerui"
+name        = "audiocapture"
+version     = "0.1.0"
+standard    = "c++23"
+license     = "MIT"
+repo        = "https://github.com/HuxerUI/Lib-AudioCapture"
+description = "Cross-platform microphone audio capture, level monitoring, and recording export library for HuxerUI"
+
+# The library's public identity. huxerui.rules derives `huxerui_audiocapture` as the resource namespace,
+# matching CMake's `huxerui_add_resources(huxerui_audiocapture ROOT resources NAMESPACE huxerui_audiocapture)`.
+[package.metadata.huxerui]
+library   = "HuxerUI::AudioCapture"
+resources = "resources"
+name      = "AudioCapture"
+id        = "org.huxerui.lib.audiocapture"
+namespace = "huxerui::audio"
+
+[dependencies]
+huxerui.huxerui = "0.9.6"
+huxerui.media   = "0.1.0"
+
+[targets.huxerui_audiocapture]
+kind = "lib"
+
+# The module an mcpp consumer imports (`import huxerui.audiocapture;`); a CMake consumer includes `<huxerui/audiocapture.h>`.
+[lib]
+path = "modules/audiocapture.cppm"
+
+[build]
+# huxerui.rules selects src/**/*.cpp and transforms composables.
+sources              = []
+include_dirs         = ["include", "src"]
+private_include_dirs = ["src"]
+defines              = ["HUXERUI_AUDIO_CAPTURE_AVAILABLE"]
+
+[target.windows.build]
+sources = ["platform/windows/src/audio_capture_windows.cpp"]
+defines = ["NOMINMAX"]
+
+[target.windows.runtime]
+libraries = ["ole32"]
+
+[target.macos.build]
+sources  = ["platform/macos/src/audio_capture_macos.mm"]
+cxxflags = ["-fobjc-arc"]
+
+[target.macos.runtime]
+frameworks = ["AVFoundation", "CoreMedia", "AudioToolbox"]
+
+[target.'cfg(os = "ios")'.build]
+sources  = ["platform/ios/src/audio_capture_ios.mm"]
+cxxflags = ["-fobjc-arc"]
+
+[target.'cfg(os = "ios")'.runtime]
+frameworks = ["AVFoundation", "CoreMedia", "AudioToolbox"]
+
+[target.'cfg(env = "android")'.build]
+sources = ["platform/android/src/main/cpp/audio_capture_android.cpp"]
+
+[target.'cfg(env = "android")'.runtime]
+libraries = ["dl"]
+
+[target.'cfg(all(os = "linux", not(env = "android")))'.dependencies]
+compat.alsa-lib = "1.2.16.1"
+
+[target.'cfg(all(os = "linux", not(env = "android")))'.build]
+sources = ["platform/linux/src/audio_capture_linux.cpp"]
+
+[target.'cfg(os = "emscripten")']
+requires_abi = { exceptions = true }
+
+[target.'cfg(os = "emscripten")'.build]
+sources = ["platform/web/src/audio_capture_web.cpp"]

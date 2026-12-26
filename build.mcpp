@@ -1,0 +1,19 @@
+// Configure Web --pre-js / --bind options and run huxerui.rules.
+
+import std;
+import mcpp;
+import huxerui.rules;
+
+int main() {
+    if (!huxerui::rules::configure()) {
+        return 1;
+    }
+    if (std::string_view(mcpp::target_os()) == "emscripten") {
+        const std::string relative = "platform/web/audio_capture.js";
+        mcpp::rerun_if_changed(relative.c_str());
+        mcpp::link_flag("--bind");
+        mcpp::link_flag("--pre-js");
+        mcpp::link_flag((std::string(mcpp::manifest_dir()) + "/" + relative).c_str());
+    }
+    return 0;
+}
