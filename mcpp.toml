@@ -17,7 +17,7 @@ id        = "org.huxerui.lib.audiocapture"
 namespace = "huxerui::audio"
 
 [dependencies]
-huxerui.huxerui = "0.9.6"
+huxerui.huxerui = "0.9.7"
 huxerui.media   = "0.1.0"
 
 [targets.huxerui_audiocapture]
